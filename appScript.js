@@ -394,6 +394,18 @@ function initAuth() {
 const MAX_IMAGES = 6;
 const MAX_TAGS = 8;
 
+// price = null en la base de datos significa "Under request"
+function formatPrice(price) {
+  if (price === null || price === undefined || isNaN(Number(price))) return 'Under request';
+  const n = Number(price);
+  return new Intl.NumberFormat('es-ES', {
+    style: 'currency',
+    currency: 'EUR',
+    minimumFractionDigits: Number.isInteger(n) ? 0 : 2,
+    maximumFractionDigits: 2
+  }).format(n);
+}
+
 let products = [];
 const product_grid = document.getElementById('product_grid');
 
@@ -406,6 +418,7 @@ async function loadProducts() {
       id,
       title,
       description,
+      price,
       created_at,
       previews ( id, url, type ),
       product_tags ( tags ( id, name ) )
@@ -422,6 +435,7 @@ async function loadProducts() {
     id: item.id,
     name: item.title,
     desc: item.description || '',
+    price: item.price === null || item.price === undefined ? null : Number(item.price),
     images: (item.previews || [])
       .filter(p => p.type === 'image')
       .map(p => p.url),
@@ -491,7 +505,12 @@ function renderProducts() {
     prod.tags.slice(0, 3).forEach(t => tags.appendChild(createTagChip(t)));
     if (prod.tags.length > 3) tags.appendChild(createTagChip('+' + (prod.tags.length - 3)));
 
+    const price = document.createElement('p');
+    price.className = 'product_price';
+    price.textContent = formatPrice(prod.price);
+
     info.appendChild(name);
+    info.appendChild(price);
     info.appendChild(tags);
     card.appendChild(overlay);
     card.appendChild(img);
@@ -509,6 +528,8 @@ const add_image_tile = document.getElementById('add_image_tile');
 const title_input = document.getElementById('title_input');
 const desc_input = document.getElementById('desc_input');
 const desc_counter = document.getElementById('desc_counter');
+const price_input = document.getElementById('price_input');
+const price_request_input = document.getElementById('price_request_input');
 const tag_input = document.getElementById('tag_input');
 const add_tag_button = document.getElementById('add_tag_button');
 const tag_list = document.getElementById('tag_list');
@@ -529,6 +550,12 @@ function openCreator(prod) {
   title_input.value = prod ? prod.name : '';
   desc_input.value = prod ? (prod.desc || '') : '';
   updateDescCounter();
+
+  const hasPrice = prod && prod.price !== null && prod.price !== undefined;
+  price_request_input.checked = !hasPrice;
+  price_input.value = hasPrice ? prod.price : '';
+  syncPriceInput();
+
   tag_input.value = '';
   creator_error.textContent = '';
 
@@ -550,6 +577,17 @@ function updateDescCounter() {
 }
 
 desc_input.addEventListener('input', updateDescCounter);
+
+// "Under request" desactiva el campo del precio
+function syncPriceInput() {
+  price_input.disabled = price_request_input.checked;
+  if (price_request_input.checked) price_input.value = '';
+}
+
+price_request_input.addEventListener('change', () => {
+  syncPriceInput();
+  if (!price_request_input.checked) price_input.focus();
+});
 
 function compressImageFile(file, maxSize = 1000, quality = 0.8) {
   return new Promise((resolve, reject) => {
@@ -708,6 +746,18 @@ creator_form.addEventListener('submit', async (e) => {
     return;
   }
 
+  // null = "Under request"
+  let price = null;
+  if (!price_request_input.checked) {
+    const raw = price_input.value.trim();
+    const parsed = Number(raw);
+    if (raw === '' || !isFinite(parsed) || parsed < 0) {
+      creator_error.textContent = 'Escribe un precio válido o marca "Under request".';
+      return;
+    }
+    price = Math.round(parsed * 100) / 100;
+  }
+
   const submitBtn = creator_form.querySelector('button[type="submit"]');
   const originalBtnText = submitBtn.textContent;
   submitBtn.disabled = true;
@@ -723,6 +773,7 @@ creator_form.addEventListener('submit', async (e) => {
         .insert({
           title: name,
           description: desc,
+          price: price,
           seller_id: currentAdminUser.id
         })
         .select('id')
@@ -733,7 +784,7 @@ creator_form.addEventListener('submit', async (e) => {
     } else {
       const { error } = await db
         .from('products')
-        .update({ title: name, description: desc })
+        .update({ title: name, description: desc, price: price })
         .eq('id', editingId);
 
       if (error) throw error;
@@ -776,6 +827,7 @@ creator_form.addEventListener('submit', async (e) => {
 const detail_gallery = document.getElementById('detail_gallery');
 const detail_title = document.getElementById('detail_title');
 const detail_desc = document.getElementById('detail_desc');
+const detail_price = document.getElementById('detail_price');
 const detail_tags = document.getElementById('detail_tags');
 const edit_product = document.getElementById('edit_product');
 const delete_product = document.getElementById('delete_product');
@@ -797,6 +849,7 @@ function openDetail(id) {
   detail_gallery.scrollLeft = 0;
 
   detail_title.textContent = prod.name;
+  detail_price.textContent = formatPrice(prod.price);
   detail_desc.textContent = prod.desc || '';
   detail_desc.hidden = !prod.desc;
 

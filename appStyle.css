@@ -1095,3 +1095,50 @@ textarea.text_input{
     border: none;
     cursor: pointer;
 }
+
+
+/* PRECIO */
+
+.price_row{
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.price_currency{
+    font-weight: bold;
+    color: #0C243D;
+}
+
+.price_row .text_input:disabled{
+    opacity: 0.5;
+}
+
+.check_row{
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    font-size: 0.95rem;
+    color: #3B4F61;
+    cursor: pointer;
+}
+
+.check_row input{
+    width: 18px;
+    height: 18px;
+    accent-color: rgb(49, 200, 255);
+}
+
+.detail_price{
+    margin: 0 0 12px 0;
+    font-weight: bold;
+    color: #0B76C2;
+}
+
+.product_price{
+    margin: 0 0 8px 0;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #0B76C2;
+}
