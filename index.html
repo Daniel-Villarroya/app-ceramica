@@ -207,6 +207,16 @@
                 <textarea id="desc_input" class="text_input" rows="4" maxlength="500" placeholder="Cuenta cómo es la pieza: medidas, material, acabado..."></textarea>
                 <p class="field_counter" id="desc_counter">0 / 500</p>
 
+                <label class="field_label" for="price_input">Precio</label>
+                <span class="price_row">
+                    <input type="text" id="price_input" class="text_input" inputmode="decimal" maxlength="10" placeholder="Ej: 45 o 45,50" autocomplete="off">
+                    <span class="price_currency">€</span>
+                </span>
+                <label class="check_row" for="price_request_input">
+                    <input type="checkbox" id="price_request_input">
+                    Under request (precio a consultar)
+                </label>
+
                 <label class="field_label" for="tag_input">Etiquetas</label>
                 <span class="tag_row">
                     <input type="text" id="tag_input" class="text_input" maxlength="24" placeholder="Escribe y pulsa añadir" autocomplete="off">
@@ -229,6 +239,7 @@
             <article class="window_content" id="detail_content">
                 <section id="detail_gallery" aria-label="Imágenes del producto"></section>
                 <h2 class="window_title" id="detail_title"></h2>
+                <p class="detail_price" id="detail_price"></p>
                 <p class="detail_desc" id="detail_desc" hidden></p>
                 <ul id="detail_tags" class="tag_list"></ul>
 

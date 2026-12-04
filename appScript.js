@@ -749,7 +749,7 @@ creator_form.addEventListener('submit', async (e) => {
   // null = "Under request"
   let price = null;
   if (!price_request_input.checked) {
-    const raw = price_input.value.trim();
+    const raw = price_input.value.trim().replace(/\s|€/g, '').replace(',', '.');
     const parsed = Number(raw);
     if (raw === '' || !isFinite(parsed) || parsed < 0) {
       creator_error.textContent = 'Escribe un precio válido o marca "Under request".';
