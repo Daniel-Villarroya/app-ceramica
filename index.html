@@ -10,7 +10,7 @@
         
         <!--Enlace a supabase-->
         <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-        <script src="../supabase.js" defer></script>
+        <script src="supabase.js" defer></script>
         <script src="admin_supabase.js" defer></script>
 
         
@@ -215,6 +215,10 @@
                 <label class="check_row" for="price_request_input">
                     <input type="checkbox" id="price_request_input">
                     Under request (precio a consultar)
+                </label>
+                <label class="check_row sold_row" for="sold_input" id="sold_row">
+                    <input type="checkbox" id="sold_input">
+                    Marcar como vendido (en la web se verá "Sold" en vez del precio)
                 </label>
 
                 <label class="field_label" for="tag_input">Etiquetas</label>

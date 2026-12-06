@@ -1150,3 +1150,9 @@ textarea.text_input{
     font-weight: 600;
     color: #0B76C2;
 }
+
+/* Producto vendido */
+.product_price.is_sold,
+.detail_price.is_sold{
+    color: #D8453B;
+}

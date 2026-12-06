@@ -395,7 +395,12 @@ const MAX_IMAGES = 6;
 const MAX_TAGS = 8;
 
 // price = null en la base de datos significa "Under request"
-function formatPrice(price) {
+// sold = true -> en la web del cliente se muestra "Sold" en vez del precio
+function formatPrice(price, sold = false) {
+  if (sold) {
+    const base = formatPrice(price);
+    return base === 'Under request' ? 'Sold' : 'Sold · ' + base;
+  }
   if (price === null || price === undefined || isNaN(Number(price))) return 'Under request';
   const n = Number(price);
   return new Intl.NumberFormat('es-ES', {
@@ -415,11 +420,7 @@ async function loadProducts() {
   const { data, error } = await db
     .from('products')
     .select(`
-      id,
-      title,
-      description,
-      price,
-      created_at,
+      *,
       previews ( id, url, type ),
       product_tags ( tags ( id, name ) )
     `)
@@ -436,6 +437,7 @@ async function loadProducts() {
     name: item.title,
     desc: item.description || '',
     price: item.price === null || item.price === undefined ? null : Number(item.price),
+    sold: item.sold === true,
     images: (item.previews || [])
       .filter(p => p.type === 'image')
       .map(p => p.url),
@@ -507,7 +509,8 @@ function renderProducts() {
 
     const price = document.createElement('p');
     price.className = 'product_price';
-    price.textContent = formatPrice(prod.price);
+    price.textContent = formatPrice(prod.price, prod.sold);
+    price.classList.toggle('is_sold', prod.sold);
 
     info.appendChild(name);
     info.appendChild(price);
@@ -530,6 +533,8 @@ const desc_input = document.getElementById('desc_input');
 const desc_counter = document.getElementById('desc_counter');
 const price_input = document.getElementById('price_input');
 const price_request_input = document.getElementById('price_request_input');
+const sold_input = document.getElementById('sold_input');
+const sold_row = document.getElementById('sold_row');
 const tag_input = document.getElementById('tag_input');
 const add_tag_button = document.getElementById('add_tag_button');
 const tag_list = document.getElementById('tag_list');
@@ -555,6 +560,10 @@ function openCreator(prod) {
   price_request_input.checked = !hasPrice;
   price_input.value = hasPrice ? prod.price : '';
   syncPriceInput();
+
+  // "Vendido" solo tiene sentido al editar un producto que ya existe
+  sold_input.checked = !!(prod && prod.sold);
+  sold_row.style.display = prod ? 'flex' : 'none';
 
   tag_input.value = '';
   creator_error.textContent = '';
@@ -784,7 +793,7 @@ creator_form.addEventListener('submit', async (e) => {
     } else {
       const { error } = await db
         .from('products')
-        .update({ title: name, description: desc, price: price })
+        .update({ title: name, description: desc, price: price, sold: sold_input.checked })
         .eq('id', editingId);
 
       if (error) throw error;
@@ -816,7 +825,10 @@ creator_form.addEventListener('submit', async (e) => {
     closeCreator();
   } catch (err) {
     console.error('Error guardando en Supabase:', err);
-    creator_error.textContent = 'Error al publicar: ' + (err.message || 'Inténtalo de nuevo');
+    const msg = err.message || '';
+    creator_error.textContent = /sold/i.test(msg) && /column/i.test(msg)
+      ? 'Falta la columna "sold" en la tabla products de Supabase. Créala y vuelve a guardar.'
+      : 'Error al publicar: ' + (msg || 'Inténtalo de nuevo');
   } finally {
     submitBtn.disabled = false;
     submitBtn.textContent = originalBtnText;
@@ -849,7 +861,8 @@ function openDetail(id) {
   detail_gallery.scrollLeft = 0;
 
   detail_title.textContent = prod.name;
-  detail_price.textContent = formatPrice(prod.price);
+  detail_price.textContent = formatPrice(prod.price, prod.sold);
+  detail_price.classList.toggle('is_sold', prod.sold);
   detail_desc.textContent = prod.desc || '';
   detail_desc.hidden = !prod.desc;
 
