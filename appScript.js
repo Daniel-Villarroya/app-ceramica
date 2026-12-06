@@ -106,6 +106,9 @@ buttons.forEach(button => {
     }
 
     goToPage(PAGE_BUTTONS.indexOf(button.id));
+
+    // Al entrar en Estadísticas se recargan los datos para verlos al día
+    if (button.id === 'stats_button') loadStats();
   });
 });
 
@@ -202,6 +205,7 @@ function setLoggedOut() {
   renderAuthForms();
 
   resetChats();
+  resetStats();
   products = [];
   showProductsMessage('Inicia sesión en la pestaña de usuario para ver tus productos.');
 }
@@ -220,6 +224,7 @@ function setLoggedIn(user, profile) {
 
   loadProducts();
   startChats();
+  loadStats();
 }
 
 // Lee la sesión guardada y decide si mostrar el login o la cuenta.
@@ -1261,33 +1266,17 @@ function resetChats() {
 }
 
 
-//---------------ESTADÍSTICAS (DATOS INVENTADOS)----------------//
-const MONTH_NAMES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+//---------------ESTADÍSTICAS (DATOS REALES)----------------//
+// La web del cliente guarda una fila en site_visits por cada visita (una por sesión)
+// y una fila en product_views cada vez que se abre un producto.
+// Aquí se leen ya agrupadas desde las vistas site_visits_daily y product_view_counts.
 const MONTH_SHORT = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
-const now = new Date();
-const currentMonth = now.getMonth();
-const today = now.getDate();
-const daysInMonth = new Date(now.getFullYear(), currentMonth + 1, 0).getDate();
-
-function seededRandom(seed) {
-  return function () {
-    seed |= 0;
-    seed = (seed + 0x6D2B79F5) | 0;
-    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const rand = seededRandom(2024);
-
-const FAKE_DATA = {
-  salesPerDay: Array.from({ length: today }, () => Math.round(rand() * 5)),
-  viewsPerDay: Array.from({ length: today }, () => Math.round(60 + rand() * 140)),
-  salesPerMonth: [3, 5, 8, 6, 10, 7, 5, 6, 9, 4, 5, 7],
-  moneyPerMonth: [820, 640, 910, 1150, 980, 1320, 760, 540, 1080, 1275, 1430, 1890]
-};
+const stats_status = document.getElementById('stats_status');
+const stats_blocks = document.querySelectorAll('.stats_block');
+const views_chart = document.getElementById('views_chart');
+const months_chart = document.getElementById('months_chart');
+const product_views_list = document.getElementById('product_views_list');
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -1348,7 +1337,7 @@ function renderPointChart(container, values, totalDays, unit, label) {
   container.appendChild(svg);
 }
 
-function renderBarChart(container, values, labels, highlightIndex, label) {
+function renderBarChart(container, values, labels, highlightIndex, label, unit) {
   const { step, top } = niceScale(Math.max(...values));
   const svg = createChartSvg(label, top, step);
 
@@ -1361,7 +1350,7 @@ function renderBarChart(container, values, labels, highlightIndex, label) {
     const y = CHART.t + PLOT_H - height;
 
     const bar = svgEl('rect', { x, y, width: barW, height, rx: 3, class: 'chart_bar' + (i === highlightIndex ? ' current' : '') });
-    bar.appendChild(svgEl('title', {}, `${labels[i]}: ${v} ventas`));
+    bar.appendChild(svgEl('title', {}, `${labels[i]}: ${v} ${unit}`));
     svg.appendChild(bar);
 
     svg.appendChild(svgEl('text', { x: x + barW / 2, y: y - 4, 'text-anchor': 'middle', class: 'chart_text chart_value' }, v));
@@ -1371,49 +1360,127 @@ function renderBarChart(container, values, labels, highlightIndex, label) {
   container.appendChild(svg);
 }
 
-function renderMoney(container, moneyPerMonth) {
-  const euros = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
-
-  for (let m = currentMonth; m >= 0; m--) {
-    const item = document.createElement('li');
-    item.className = 'money_item' + (m === currentMonth ? ' current' : '');
-
-    const month = document.createElement('p');
-    month.className = 'money_month';
-    month.textContent = m === currentMonth
-      ? 'Este mes'
-      : MONTH_NAMES[m].charAt(0).toUpperCase() + MONTH_NAMES[m].slice(1);
-
-    const amount = document.createElement('strong');
-    amount.className = 'money_amount';
-    amount.textContent = euros.format(moneyPerMonth[m]);
-
-    item.appendChild(month);
-    item.appendChild(amount);
-    container.appendChild(item);
-  }
-}
-
 function sum(list) {
   return list.reduce((a, b) => a + b, 0);
 }
 
-function renderStats() {
-  const number = new Intl.NumberFormat('es-ES');
-
-  renderMoney(document.getElementById('money_scroller'), FAKE_DATA.moneyPerMonth);
-
-  document.getElementById('sales_total').textContent = number.format(sum(FAKE_DATA.salesPerDay)) + ' ventas';
-  renderPointChart(document.getElementById('sales_chart'), FAKE_DATA.salesPerDay, daysInMonth, 'ventas', 'Ventas por día este mes');
-
-  document.getElementById('views_total').textContent = number.format(sum(FAKE_DATA.viewsPerDay)) + ' visitas';
-  renderPointChart(document.getElementById('views_chart'), FAKE_DATA.viewsPerDay, daysInMonth, 'visitas', 'Visitas a la web por día este mes');
-
-  document.getElementById('year_total').textContent = number.format(sum(FAKE_DATA.salesPerMonth)) + ' en el año';
-  renderBarChart(document.getElementById('months_chart'), FAKE_DATA.salesPerMonth, MONTH_SHORT, currentMonth, 'Ventas de cada mes del año');
+function showStatsMessage(text) {
+  stats_status.textContent = text;
+  stats_status.hidden = !text;
+  stats_blocks.forEach(block => { block.hidden = true; });
 }
 
-renderStats();
+function isMissingTableError(error) {
+  const msg = (error && (error.message || '')) + ' ' + (error && error.code || '');
+  return /does not exist|could not find|42P01|PGRST205/i.test(msg);
+}
+
+function renderProductViews(rows) {
+  product_views_list.innerHTML = '';
+  const number = new Intl.NumberFormat('es-ES');
+
+  if (rows.length === 0) {
+    const empty = document.createElement('li');
+    empty.className = 'product_views_empty';
+    empty.textContent = 'Todavía no hay productos.';
+    product_views_list.appendChild(empty);
+    return;
+  }
+
+  const max = Math.max(...rows.map(r => r.views), 1);
+
+  rows.forEach(row => {
+    const item = document.createElement('li');
+    item.className = 'product_views_item';
+
+    const name = document.createElement('span');
+    name.className = 'product_views_name';
+    name.textContent = row.title || 'Producto sin nombre';
+
+    const count = document.createElement('strong');
+    count.className = 'product_views_count';
+    count.textContent = number.format(row.views);
+
+    const bar = document.createElement('span');
+    bar.className = 'product_views_bar';
+    bar.style.width = (row.views / max) * 100 + '%';
+
+    item.appendChild(name);
+    item.appendChild(count);
+    item.appendChild(bar);
+    product_views_list.appendChild(item);
+  });
+}
+
+let statsLoad = 0;
+
+async function loadStats() {
+  if (!currentAdminUser) return;
+  const mine = ++statsLoad;
+
+  if (stats_blocks[0].hidden) showStatsMessage('Cargando estadísticas...');
+
+  const now = new Date();
+  const year = now.getFullYear();
+  const currentMonth = now.getMonth();
+  const today = now.getDate();
+  const daysInMonth = new Date(year, currentMonth + 1, 0).getDate();
+
+  const [visitsRes, viewsRes] = await Promise.all([
+    db.from('site_visits_daily').select('day, visits').gte('day', `${year}-01-01`).order('day'),
+    db.from('product_view_counts').select('product_id, title, views')
+  ]);
+  if (mine !== statsLoad || !currentAdminUser) return;
+
+  const error = visitsRes.error || viewsRes.error;
+  if (error) {
+    console.error('Error leyendo estadísticas:', error);
+    showStatsMessage(isMissingTableError(error)
+      ? 'Faltan las tablas de estadísticas en Supabase. Ejecuta el SQL de estadísticas y vuelve a abrir esta pestaña.'
+      : 'No se pudieron cargar las estadísticas. Revisa tu conexión.');
+    return;
+  }
+
+  // Visitas por día de este mes y por mes de este año
+  const perDay = Array(today).fill(0);
+  const perMonth = Array(12).fill(0);
+  (visitsRes.data || []).forEach(row => {
+    const day = String(row.day);              // 'AAAA-MM-DD'
+    const m = Number(day.slice(5, 7)) - 1;
+    const d = Number(day.slice(8, 10));
+    const visits = Number(row.visits) || 0;
+    perMonth[m] += visits;
+    if (m === currentMonth && d <= today) perDay[d - 1] += visits;
+  });
+
+  const productRows = (viewsRes.data || [])
+    .map(r => ({ title: r.title, views: Number(r.views) || 0 }))
+    .sort((a, b) => b.views - a.views || String(a.title).localeCompare(String(b.title)));
+
+  const number = new Intl.NumberFormat('es-ES');
+  stats_status.textContent = '';
+  stats_status.hidden = true;
+  stats_blocks.forEach(block => { block.hidden = false; });
+
+  document.getElementById('views_total').textContent = number.format(sum(perDay)) + ' visitas';
+  views_chart.innerHTML = '';
+  renderPointChart(views_chart, perDay, daysInMonth, 'visitas', 'Visitas a la web por día este mes');
+
+  document.getElementById('year_total').textContent = number.format(sum(perMonth)) + ' en ' + year;
+  months_chart.innerHTML = '';
+  renderBarChart(months_chart, perMonth, MONTH_SHORT, currentMonth, 'Visitas a la web de cada mes del año', 'visitas');
+
+  document.getElementById('product_views_total').textContent = number.format(sum(productRows.map(r => r.views))) + ' aperturas';
+  renderProductViews(productRows);
+}
+
+function resetStats() {
+  statsLoad++;
+  views_chart.innerHTML = '';
+  months_chart.innerHTML = '';
+  product_views_list.innerHTML = '';
+  showStatsMessage('Inicia sesión en la pestaña de usuario para ver las estadísticas.');
+}
 
 //------------------PWA------------------//
 if ('serviceWorker' in navigator) {

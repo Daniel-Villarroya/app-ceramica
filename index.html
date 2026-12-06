@@ -85,23 +85,10 @@
                 <section id="stats_content">
                     <h2 class="stats_title">Estadísticas</h2>
 
-                    <!-- Dinero ganado: este mes + scroll horizontal con el resto -->
-                    <article class="stat_card" id="money_card">
-                        <header class="stat_header">
-                            <h3>Dinero ganado</h3>
-                        </header>
-                        <ul id="money_scroller"></ul>
-                    </article>
+                    <!-- Datos reales guardados por la web del cliente (tablas site_visits y product_views) -->
+                    <p class="empty_text" id="stats_status"></p>
 
-                    <article class="stat_card">
-                        <header class="stat_header">
-                            <h3>Ventas este mes</h3>
-                            <p class="stat_total" id="sales_total"></p>
-                        </header>
-                        <figure class="chart" id="sales_chart"></figure>
-                    </article>
-
-                    <article class="stat_card">
+                    <article class="stat_card stats_block" hidden>
                         <header class="stat_header">
                             <h3>Visitas a la web este mes</h3>
                             <p class="stat_total" id="views_total"></p>
@@ -109,12 +96,20 @@
                         <figure class="chart" id="views_chart"></figure>
                     </article>
 
-                    <article class="stat_card">
+                    <article class="stat_card stats_block" hidden>
                         <header class="stat_header">
-                            <h3>Ventas por mes</h3>
+                            <h3>Visitas por mes</h3>
                             <p class="stat_total" id="year_total"></p>
                         </header>
                         <figure class="chart" id="months_chart"></figure>
+                    </article>
+
+                    <article class="stat_card stats_block" hidden>
+                        <header class="stat_header">
+                            <h3>Productos más vistos</h3>
+                            <p class="stat_total" id="product_views_total"></p>
+                        </header>
+                        <ol id="product_views_list"></ol>
                     </article>
                 </section>
             </section>

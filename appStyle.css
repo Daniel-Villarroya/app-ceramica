@@ -662,52 +662,55 @@ textarea.text_input{
     fill: #0C243D;
 }
 
-/* Dinero ganado: scroll horizontal dentro de la tarjeta */
+/* Productos más vistos */
 
-#money_scroller{
+#product_views_list{
     display: flex;
-    gap: 10px;
+    flex-direction: column;
+    gap: 12px;
     margin: 0;
     padding: 0;
     list-style: none;
-
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    overscroll-behavior-x: contain; /* el scroll de la tarjeta no arrastra la pestaña entera */
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
 }
 
-#money_scroller::-webkit-scrollbar{
-    display: none;
-}
-
-.money_item{
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    flex: 0 0 72%; /* el siguiente mes asoma por la derecha e invita a deslizar */
-    box-sizing: border-box;
-    padding: 16px;
-
+.product_views_item{
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: baseline;
+    gap: 4px 10px;
     color: #0C243D;
-    background: #EEF3F6;
-    border-radius: 12px;
-    scroll-snap-align: start;
 }
 
-.money_item.current{
-    color: #D1F0FF;
-    background: #0C243D;
+.product_views_name{
+    overflow: hidden;
+    font-size: 0.9rem;
+    white-space: nowrap;
+    text-overflow: ellipsis;
 }
 
-.money_month{
-    margin: 0;
+.product_views_count{
     font-size: 0.9rem;
 }
 
-.money_amount{
-    font-size: 2rem;
+.product_views_bar{
+    grid-column: 1 / -1;
+    min-width: 4px;
+    height: 6px;
+    background: rgb(49, 200, 255);
+    border-radius: 3px;
+}
+
+.product_views_item:first-child .product_views_bar{
+    background: #0C243D;
+}
+
+.product_views_empty{
+    font-size: 0.9rem;
+    color: #5B7284;
+}
+
+#stats_status[hidden]{
+    display: none;
 }
 
 
