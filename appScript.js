@@ -1312,12 +1312,34 @@ function createChartSvg(label, top, step) {
   return svg;
 }
 
-function renderPointChart(container, values, totalDays, unit, label) {
-  const { step, top } = niceScale(Math.max(...values));
+// Texto del tooltip con visitas totales y personas distintas
+function visitsTitle(prefix, total, people) {
+  return people === null
+    ? `${prefix}: ${total} visitas`
+    : `${prefix}: ${total} visitas · ${people} ${people === 1 ? 'persona' : 'personas'}`;
+}
+
+// Leyenda bajo la gráfica: visitas totales y personas distintas
+function chartLegend() {
+  const legend = document.createElement('p');
+  legend.className = 'chart_legend';
+  [['total', 'Visitas totales'], ['people', 'Personas distintas']].forEach(([kind, text]) => {
+    const item = document.createElement('span');
+    item.className = 'chart_legend_item ' + kind;
+    item.textContent = text;
+    legend.appendChild(item);
+  });
+  return legend;
+}
+
+// totals: visitas totales por día; people: personas distintas por día (o null si no hay datos)
+function renderPointChart(container, totals, people, totalDays, label) {
+  const { step, top } = niceScale(Math.max(...totals));
   const svg = createChartSvg(label, top, step);
 
   const xAt = d => CHART.l + ((d - 1) / (totalDays - 1)) * PLOT_W;
   const yAt = v => CHART.t + PLOT_H - (v / top) * PLOT_H;
+  const pathOf = values => values.map((v, i) => `${i === 0 ? 'M' : 'L'}${xAt(i + 1)} ${yAt(v)}`).join(' ');
 
   for (let d = 1; d <= totalDays; d++) {
     if (d === 1 || d % 5 === 0) {
@@ -1325,39 +1347,57 @@ function renderPointChart(container, values, totalDays, unit, label) {
     }
   }
 
-  const path = values.map((v, i) => `${i === 0 ? 'M' : 'L'}${xAt(i + 1)} ${yAt(v)}`).join(' ');
-  svg.appendChild(svgEl('path', { d: path, class: 'chart_line' }));
+  svg.appendChild(svgEl('path', { d: pathOf(totals), class: 'chart_line' }));
+  if (people) svg.appendChild(svgEl('path', { d: pathOf(people), class: 'chart_line people' }));
 
-  values.forEach((v, i) => {
+  totals.forEach((v, i) => {
+    const title = visitsTitle(`Día ${i + 1}`, v, people ? people[i] : null);
     const point = svgEl('circle', { cx: xAt(i + 1), cy: yAt(v), r: 3.5, class: 'chart_point' });
-    point.appendChild(svgEl('title', {}, `Día ${i + 1}: ${v} ${unit}`));
+    point.appendChild(svgEl('title', {}, title));
     svg.appendChild(point);
+    if (people) {
+      const p = svgEl('circle', { cx: xAt(i + 1), cy: yAt(people[i]), r: 2.5, class: 'chart_point people' });
+      p.appendChild(svgEl('title', {}, title));
+      svg.appendChild(p);
+    }
   });
 
   container.appendChild(svg);
+  if (people) container.appendChild(chartLegend());
 }
 
-function renderBarChart(container, values, labels, highlightIndex, label, unit) {
-  const { step, top } = niceScale(Math.max(...values));
+// Barra ancha = visitas totales; barra estrecha por dentro = personas distintas
+function renderBarChart(container, totals, people, labels, highlightIndex, label) {
+  const { step, top } = niceScale(Math.max(...totals));
   const svg = createChartSvg(label, top, step);
 
-  const slot = PLOT_W / values.length;
+  const slot = PLOT_W / totals.length;
   const barW = slot * 0.62;
+  const innerW = barW * 0.5;
+  const yOf = v => CHART.t + PLOT_H - (v / top) * PLOT_H;
 
-  values.forEach((v, i) => {
-    const height = (v / top) * PLOT_H;
+  totals.forEach((v, i) => {
     const x = CHART.l + slot * i + (slot - barW) / 2;
-    const y = CHART.t + PLOT_H - height;
+    const y = yOf(v);
+    const title = visitsTitle(labels[i], v, people ? people[i] : null);
 
-    const bar = svgEl('rect', { x, y, width: barW, height, rx: 3, class: 'chart_bar' + (i === highlightIndex ? ' current' : '') });
-    bar.appendChild(svgEl('title', {}, `${labels[i]}: ${v} ${unit}`));
+    const bar = svgEl('rect', { x, y, width: barW, height: CHART.t + PLOT_H - y, rx: 3, class: 'chart_bar' });
+    bar.appendChild(svgEl('title', {}, title));
     svg.appendChild(bar);
 
+    if (people && people[i] > 0) {
+      const py = yOf(people[i]);
+      const inner = svgEl('rect', { x: x + (barW - innerW) / 2, y: py, width: innerW, height: CHART.t + PLOT_H - py, rx: 2, class: 'chart_bar people' });
+      inner.appendChild(svgEl('title', {}, title));
+      svg.appendChild(inner);
+    }
+
     svg.appendChild(svgEl('text', { x: x + barW / 2, y: y - 4, 'text-anchor': 'middle', class: 'chart_text chart_value' }, v));
-    svg.appendChild(svgEl('text', { x: x + barW / 2, y: CHART.h - 8, 'text-anchor': 'middle', class: 'chart_text' }, labels[i]));
+    svg.appendChild(svgEl('text', { x: x + barW / 2, y: CHART.h - 8, 'text-anchor': 'middle', class: 'chart_text' + (i === highlightIndex ? ' current' : '') }, labels[i]));
   });
 
   container.appendChild(svg);
+  if (people) container.appendChild(chartLegend());
 }
 
 function sum(list) {
@@ -1426,11 +1466,17 @@ async function loadStats() {
   const today = now.getDate();
   const daysInMonth = new Date(year, currentMonth + 1, 0).getDate();
 
-  const [visitsRes, viewsRes] = await Promise.all([
-    db.from('site_visits_daily').select('day, visits').gte('day', `${year}-01-01`).order('day'),
-    db.from('product_view_counts').select('product_id, title, views')
+  // site_visitors_monthly (personas distintas por mes y por año) es opcional:
+  // si todavía no existe, se muestran solo las visitas totales.
+  const [visitsRes, viewsRes, peopleRes] = await Promise.all([
+    db.from('site_visits_daily').select('day, visits, unique_visitors').gte('day', `${year}-01-01`).order('day'),
+    db.from('product_view_counts').select('product_id, title, views'),
+    db.from('site_visitors_monthly').select('year, month, visitors').eq('year', year)
   ]);
   if (mine !== statsLoad || !currentAdminUser) return;
+
+  if (peopleRes.error) console.warn('Sin datos de personas por mes:', peopleRes.error.message);
+  const hasPeople = !peopleRes.error;
 
   const error = visitsRes.error || viewsRes.error;
   if (error) {
@@ -1443,6 +1489,7 @@ async function loadStats() {
 
   // Visitas por día de este mes y por mes de este año
   const perDay = Array(today).fill(0);
+  const peoplePerDay = Array(today).fill(0);
   const perMonth = Array(12).fill(0);
   (visitsRes.data || []).forEach(row => {
     const day = String(row.day);              // 'AAAA-MM-DD'
@@ -1450,7 +1497,20 @@ async function loadStats() {
     const d = Number(day.slice(8, 10));
     const visits = Number(row.visits) || 0;
     perMonth[m] += visits;
-    if (m === currentMonth && d <= today) perDay[d - 1] += visits;
+    if (m === currentMonth && d <= today) {
+      perDay[d - 1] += visits;
+      peoplePerDay[d - 1] += Number(row.unique_visitors) || 0;
+    }
+  });
+
+  // Personas distintas por mes y en todo el año. No se pueden sumar las de cada día
+  // (alguien que vuelve otro día contaría dos veces), por eso vienen ya calculadas.
+  const peoplePerMonth = Array(12).fill(0);
+  let peopleYear = 0;
+  (hasPeople ? peopleRes.data || [] : []).forEach(row => {
+    const visitors = Number(row.visitors) || 0;
+    if (row.month === null || row.month === undefined) peopleYear = visitors;
+    else peoplePerMonth[Number(row.month) - 1] = visitors;
   });
 
   const productRows = (viewsRes.data || [])
@@ -1462,13 +1522,17 @@ async function loadStats() {
   stats_status.hidden = true;
   stats_blocks.forEach(block => { block.hidden = false; });
 
-  document.getElementById('views_total').textContent = number.format(sum(perDay)) + ' visitas';
-  views_chart.innerHTML = '';
-  renderPointChart(views_chart, perDay, daysInMonth, 'visitas', 'Visitas a la web por día este mes');
+  const peopleText = n => number.format(n) + (n === 1 ? ' persona' : ' personas');
 
-  document.getElementById('year_total').textContent = number.format(sum(perMonth)) + ' en ' + year;
+  document.getElementById('views_total').textContent = number.format(sum(perDay)) + ' visitas'
+    + (hasPeople ? ' · ' + peopleText(peoplePerMonth[currentMonth]) : '');
+  views_chart.innerHTML = '';
+  renderPointChart(views_chart, perDay, hasPeople ? peoplePerDay : null, daysInMonth, 'Visitas a la web por día este mes');
+
+  document.getElementById('year_total').textContent = number.format(sum(perMonth)) + ' visitas'
+    + (hasPeople ? ' · ' + peopleText(peopleYear) : '') + ' en ' + year;
   months_chart.innerHTML = '';
-  renderBarChart(months_chart, perMonth, MONTH_SHORT, currentMonth, 'Visitas a la web de cada mes del año', 'visitas');
+  renderBarChart(months_chart, perMonth, hasPeople ? peoplePerMonth : null, MONTH_SHORT, currentMonth, 'Visitas a la web de cada mes del año');
 
   document.getElementById('product_views_total').textContent = number.format(sum(productRows.map(r => r.views))) + ' aperturas';
   renderProductViews(productRows);

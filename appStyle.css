@@ -593,6 +593,7 @@ textarea.text_input{
 
 .stat_header{
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: baseline;
     gap: 10px;
@@ -660,6 +661,54 @@ textarea.text_input{
 
 .chart_bar.current{
     fill: #0C243D;
+}
+
+/* Segunda serie: personas distintas */
+.chart_line.people{
+    stroke: #0C243D;
+    stroke-dasharray: 4 3;
+}
+
+.chart_point.people{
+    fill: rgb(49, 200, 255);
+    stroke: #0C243D;
+    stroke-width: 1;
+}
+
+.chart_bar.people{
+    fill: #0C243D;
+}
+
+.chart_text.current{
+    font-weight: bold;
+    fill: #0C243D;
+}
+
+.chart_legend{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin: 8px 0 0;
+    font-size: 0.75rem;
+    color: #5B7284;
+}
+
+.chart_legend_item::before{
+    content: "";
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    margin-right: 5px;
+    border-radius: 2px;
+    vertical-align: -1px;
+}
+
+.chart_legend_item.total::before{
+    background: rgb(49, 200, 255);
+}
+
+.chart_legend_item.people::before{
+    background: #0C243D;
 }
 
 /* Productos más vistos */
