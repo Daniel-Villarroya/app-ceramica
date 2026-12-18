@@ -229,6 +229,51 @@
             </form>
         </section>
 
+        <!-- CREAR / EDITAR REBAJAS -->
+        <section class="floating_window" id="sale_window" role="dialog" aria-modal="true" aria-labelledby="sale_window_title">
+            <button class="close_button" id="close_sale" aria-label="Cerrar">
+                <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" class="close_creator_icon"><path d="M16 16L12 12M12 12L8 8M12 12L16 8M12 12L8 16" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path></svg>
+            </button>
+
+            <form class="window_content" id="sale_form" novalidate>
+                <h2 class="window_title" id="sale_window_title">Crear rebajas</h2>
+                <p class="card_text">Se aplican a todos los productos desde que las guardas hasta la fecha de fin.</p>
+
+                <fieldset class="field_group">
+                    <legend class="field_label">Tema</legend>
+                    <div id="sale_themes"></div>
+                </fieldset>
+
+                <label class="field_label" for="sale_title">Título</label>
+                <input type="text" id="sale_title" class="text_input" maxlength="40" autocomplete="off">
+
+                <label class="field_label" for="sale_percent">Descuento</label>
+                <span class="price_row">
+                    <input type="text" id="sale_percent" class="text_input" inputmode="numeric" maxlength="2" placeholder="Ej: 20" autocomplete="off">
+                    <span class="price_currency">%</span>
+                </span>
+
+                <div class="sale_dates">
+                    <div>
+                        <label class="field_label" for="sale_date">Último día</label>
+                        <input type="date" id="sale_date" class="text_input">
+                    </div>
+                    <div>
+                        <label class="field_label" for="sale_time">Hora de fin</label>
+                        <input type="time" id="sale_time" class="text_input">
+                    </div>
+                </div>
+
+                <p class="field_label">Vista previa</p>
+                <div class="sale_preview" id="sale_preview" aria-live="polite"></div>
+
+                <p id="sale_error" class="error_text" role="alert"></p>
+
+                <button type="submit" id="save_sale" class="primary_button">Publicar rebajas</button>
+                <button type="button" id="end_sale" class="danger_button" hidden>Terminar rebajas ahora</button>
+            </form>
+        </section>
+
         <!-- VISTA DE PRODUCTO -->
         <section class="floating_window" id="close_view" role="dialog" aria-modal="true" aria-labelledby="detail_title">
             <button class="close_button" id="close_close_view" aria-label="Cerrar">

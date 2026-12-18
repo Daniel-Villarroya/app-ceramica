@@ -1208,3 +1208,152 @@ textarea.text_input{
 .detail_price.is_sold{
     color: #D8453B;
 }
+
+/* REBAJAS (colores del tema: los pone appScript.js) */
+
+.sale_card{
+    display: flex;
+    flex-shrink: 0;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    box-sizing: border-box;
+    width: 80vw;
+    padding: 15px;
+
+    font-family: 'Mona Sans', sans-serif;
+    color: #0C243D;
+    background: white;
+    border-radius: 15px;
+}
+
+.sale_card:empty{
+    display: none;
+}
+
+.sale_card.active{
+    color: var(--sale-fg);
+    background: var(--sale-bg);
+}
+
+.sale_card_text{
+    min-width: 0;
+}
+
+.sale_card h3{
+    margin: 0 0 4px 0;
+    font-size: 1rem;
+    overflow-wrap: anywhere;
+}
+
+.sale_card.active h3{
+    color: var(--sale-accent);
+}
+
+.sale_card p{
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.4;
+}
+
+.sale_card.active .secondary_button{
+    color: var(--sale-bg);
+    background: var(--sale-accent);
+}
+
+#sale_themes{
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+}
+
+@media (max-width: 420px){
+    #sale_themes{
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+.sale_theme{
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 12px 4px;
+
+    font-size: 0.8rem;
+    text-align: center;
+    color: var(--sale-fg);
+    background: var(--sale-bg);
+    border-radius: 12px;
+    cursor: pointer;
+}
+
+.sale_theme input{
+    position: absolute;
+    inset: 0;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.sale_theme:has(input:checked){
+    outline: 3px solid rgb(49, 200, 255);
+    outline-offset: 2px;
+}
+
+.sale_theme:has(input:focus-visible){
+    outline: 3px solid #0B76C2;
+    outline-offset: 2px;
+}
+
+.sale-icon{
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
+    color: var(--sale-accent);
+}
+
+.sale_dates{
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+
+/* iOS pinta estos campos más estrechos y centrados si no se le quita su estilo */
+.sale_dates .text_input{
+    -webkit-appearance: none;
+    appearance: none;
+    min-width: 0;
+    min-height: 48px;
+}
+
+.sale_preview{
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px;
+
+    color: var(--sale-fg);
+    background: var(--sale-bg);
+    border-radius: 15px;
+}
+
+.sale_preview > div{
+    min-width: 0;
+}
+
+.sale_preview strong{
+    color: var(--sale-accent);
+    overflow-wrap: anywhere;
+}
+
+.sale_preview p{
+    margin: 4px 0 0 0;
+    font-size: 0.85rem;
+    line-height: 1.4;
+}
+
+#end_sale[hidden]{
+    display: none;
+}

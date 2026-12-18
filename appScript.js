@@ -223,6 +223,7 @@ function setLoggedIn(user, profile) {
   renderAuthForms();
 
   loadProducts();
+  loadSale();
   startChats();
   loadStats();
 }
@@ -475,6 +476,7 @@ function createTagChip(text, onRemove) {
 
 function renderProducts() {
   product_grid.innerHTML = '';
+  product_grid.appendChild(sale_card);
 
   if (products.length === 0) {
     const empty = document.createElement('p');
@@ -909,6 +911,282 @@ delete_product.addEventListener('click', async () => {
 
   await loadProducts();
   closeDetail();
+});
+
+//---------------REBAJAS----------------//
+// Tabla `sales` (se crea con rebajas.sql). Solo hay unas rebajas activas a la vez: las
+// últimas creadas cuyo ends_at no ha pasado. La web del cliente las lee y calcula los precios.
+// OJO: si cambias los temas, cámbialos también en Web/public_supabase.js
+const SALE_THEMES = {
+    general:     { name: "General",       bg: "#0C243D", fg: "#FFFFFF", accent: "#31C8FF", icon: '<path d="M3 3h8l10 10-8 8L3 11z"/><circle cx="7.5" cy="7.5" r="1.3"/>' },
+    navidad:     { name: "Navidad",       bg: "#8F1A2B", fg: "#FFFFFF", accent: "#F6D77A", icon: '<path d="M12 2l4.5 6H14l4 5h-3l4.5 6h-15L9 13H6l4-5H7.5z"/><path d="M12 19v3"/>' },
+    enero:       { name: "Enero",         bg: "#DCEFFA", fg: "#0C243D", accent: "#0B6AAE", icon: '<path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5"/>' },
+    sanvalentin: { name: "San Valentín",  bg: "#B3164F", fg: "#FFFFFF", accent: "#FFD6E4", icon: '<path d="M12 21C5 15.5 2.5 12 2.5 8.3A4.8 4.8 0 0 1 12 6.5a4.8 4.8 0 0 1 9.5 1.8C21.5 12 19 15.5 12 21z"/>' },
+    primavera:   { name: "Primavera",     bg: "#F9D5E2", fg: "#4A1530", accent: "#A81E5B", icon: '<circle cx="12" cy="12" r="2.5"/><circle cx="12" cy="6" r="3.3"/><circle cx="17.7" cy="10.1" r="3.3"/><circle cx="15.5" cy="16.9" r="3.3"/><circle cx="8.5" cy="16.9" r="3.3"/><circle cx="6.3" cy="10.1" r="3.3"/>' },
+    verano:      { name: "Verano",        bg: "#FFC93C", fg: "#3A2400", accent: "#A62A0B", icon: '<circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/>' },
+    otono:       { name: "Otoño",         bg: "#7A3B12", fg: "#FFFFFF", accent: "#FFC978", icon: '<path d="M5 19C3 9 10 3 21 3c0 11-6 18-16 16z"/><path d="M3 21L15 9"/>' },
+    blackfriday: { name: "Black Friday",  bg: "#0A0A0A", fg: "#FFFFFF", accent: "#FFD400", icon: '<path d="M13 2L4 14h7l-1 8 10-13h-7z"/>' }
+};
+function getSaleTheme(key) {
+    return SALE_THEMES[key] || SALE_THEMES.general;
+}
+
+function saleIcon(theme) {
+    return `<svg class="sale-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${theme.icon}</svg>`;
+}
+
+// Pasa los colores del tema al CSS (--sale-bg, --sale-fg, --sale-accent)
+function paintSaleTheme(el, theme) {
+    el.style.setProperty("--sale-bg", theme.bg);
+    el.style.setProperty("--sale-fg", theme.fg);
+    el.style.setProperty("--sale-accent", theme.accent);
+}
+
+const SALE_DEFAULT_TITLES = {
+  general: 'Rebajas', navidad: 'Rebajas de Navidad', enero: 'Rebajas de enero', sanvalentin: 'Rebajas de San Valentín',
+  primavera: 'Rebajas de primavera', verano: 'Rebajas de verano', otono: 'Rebajas de otoño', blackfriday: 'Black Friday'
+};
+const SALE_TABLE_MISSING = 'Falta la tabla de rebajas en Supabase. Ejecuta el archivo rebajas.sql y vuelve a abrir la app.';
+
+const sale_window = document.getElementById('sale_window');
+const sale_window_title = document.getElementById('sale_window_title');
+const sale_form = document.getElementById('sale_form');
+const sale_themes = document.getElementById('sale_themes');
+const sale_title = document.getElementById('sale_title');
+const sale_percent = document.getElementById('sale_percent');
+const sale_date = document.getElementById('sale_date');
+const sale_time = document.getElementById('sale_time');
+const sale_preview = document.getElementById('sale_preview');
+const sale_error = document.getElementById('sale_error');
+const save_sale = document.getElementById('save_sale');
+const end_sale = document.getElementById('end_sale');
+
+let currentSale = null;      // fila activa de `sales` (o null)
+let editingSaleId = null;
+
+// Tarjeta que encabeza la lista de productos: estado de las rebajas + botón
+const sale_card = document.createElement('article');
+sale_card.className = 'sale_card';
+
+function saleEndText(date) {
+  return date.toLocaleString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+}
+
+function renderSaleCard(message = '') {
+  sale_card.innerHTML = '';
+  sale_card.classList.toggle('active', !!currentSale);
+
+  const text = document.createElement('div');
+  text.className = 'sale_card_text';
+  const title = document.createElement('h3');
+  const detail = document.createElement('p');
+  if (currentSale) {
+    paintSaleTheme(sale_card, getSaleTheme(currentSale.theme));
+    title.textContent = `${currentSale.title} · −${currentSale.percent}%`;
+    detail.textContent = 'Hasta el ' + saleEndText(new Date(currentSale.ends_at));
+  } else {
+    title.textContent = 'Rebajas';
+    detail.textContent = message || 'No hay rebajas activas.';
+  }
+  text.append(title, detail);
+  sale_card.appendChild(text);
+
+  if (!message) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'secondary_button';
+    button.textContent = currentSale ? 'Editar' : 'Crear';
+    button.setAttribute('aria-label', currentSale ? 'Editar rebajas' : 'Crear rebajas');
+    button.addEventListener('click', openSaleWindow);
+    sale_card.appendChild(button);
+  }
+}
+
+async function loadSale() {
+  const { data, error } = await db
+    .from('sales')
+    .select('*')
+    .gt('ends_at', new Date().toISOString())
+    .order('created_at', { ascending: false })
+    .limit(1);
+
+  currentSale = error ? null : data[0] || null;
+  if (error) {
+    console.error('Error leyendo rebajas:', error);
+    renderSaleCard(isMissingTableError(error) ? SALE_TABLE_MISSING : 'No se pudieron cargar las rebajas. Revisa tu conexión.');
+    return;
+  }
+  renderSaleCard();
+}
+
+// Cuando pasa la hora de fin, la tarjeta vuelve a "No hay rebajas activas"
+setInterval(() => {
+  if (currentSale && new Date(currentSale.ends_at) <= new Date()) {
+    currentSale = null;
+    renderSaleCard();
+  }
+}, 5000);
+
+// ---- Formulario ----
+Object.entries(SALE_THEMES).forEach(([key, theme]) => {
+  const label = document.createElement('label');
+  label.className = 'sale_theme';
+  paintSaleTheme(label, theme);
+  label.innerHTML = `<input type="radio" name="sale_theme" value="${key}">${saleIcon(theme)}<span>${theme.name}</span>`;
+  sale_themes.appendChild(label);
+});
+
+function selectedSaleTheme() {
+  const checked = sale_themes.querySelector('input:checked');
+  return checked ? checked.value : 'general';
+}
+
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function toDateInput(d) {
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+function saleFormEnd() {
+  if (!sale_date.value || !sale_time.value) return null;
+  const end = new Date(`${sale_date.value}T${sale_time.value}`);
+  return isNaN(end) ? null : end;
+}
+
+// Descuento escrito (entero de 1 a 99) o null si no vale
+function saleFormPercent() {
+  const raw = sale_percent.value.trim();
+  return /^[1-9][0-9]?$/.test(raw) ? Number(raw) : null;
+}
+
+function updateSalePreview() {
+  const theme = getSaleTheme(selectedSaleTheme());
+  const percent = saleFormPercent();
+  const end = saleFormEnd();
+  paintSaleTheme(sale_preview, theme);
+
+  sale_preview.innerHTML = saleIcon(theme);
+  const text = document.createElement('div');
+  const title = document.createElement('strong');
+  title.textContent = (sale_title.value.trim() || 'Título') + (percent ? ` · −${percent}%` : '');
+  const detail = document.createElement('p');
+  detail.textContent = 'En todos los productos' + (end ? ' hasta el ' + saleEndText(end) : '');
+  text.append(title, detail);
+  if (percent) {
+    const example = document.createElement('p');
+    const before = document.createElement('del');
+    before.textContent = formatPrice(100);
+    example.append('Ejemplo: ', before, ' ' + formatPrice(100 - percent));
+    text.appendChild(example);
+  }
+  sale_preview.appendChild(text);
+}
+
+// Al elegir tema se propone su título, salvo que ya se haya escrito uno propio
+sale_themes.addEventListener('change', () => {
+  const current = sale_title.value.trim();
+  if (!current || Object.values(SALE_DEFAULT_TITLES).includes(current)) {
+    sale_title.value = SALE_DEFAULT_TITLES[selectedSaleTheme()];
+  }
+});
+sale_form.addEventListener('input', () => { sale_error.textContent = ''; updateSalePreview(); });
+sale_form.addEventListener('change', updateSalePreview);
+
+function openSaleWindow() {
+  const sale = currentSale;
+  editingSaleId = sale ? sale.id : null;
+
+  // Por defecto: dentro de una semana, a las 23:59
+  let end = new Date();
+  if (sale) end = new Date(sale.ends_at);
+  else {
+    end.setDate(end.getDate() + 7);
+    end.setHours(23, 59, 0, 0);
+  }
+
+  const themeKey = sale && SALE_THEMES[sale.theme] ? sale.theme : 'general';
+  sale_themes.querySelector(`input[value="${themeKey}"]`).checked = true;
+  sale_title.value = sale ? sale.title : SALE_DEFAULT_TITLES.general;
+  sale_percent.value = sale ? sale.percent : '';
+  sale_date.min = toDateInput(new Date());
+  sale_date.value = toDateInput(end);
+  sale_time.value = `${pad2(end.getHours())}:${pad2(end.getMinutes())}`;
+
+  sale_window_title.textContent = sale ? 'Editar rebajas' : 'Crear rebajas';
+  save_sale.textContent = sale ? 'Guardar cambios' : 'Publicar rebajas';
+  end_sale.hidden = !sale;
+  sale_error.textContent = '';
+  updateSalePreview();
+
+  sale_window.scrollTop = 0;
+  sale_window.style.transform = 'translateY(0)';
+}
+
+function closeSaleWindow() {
+  sale_window.style.transform = 'translateY(150vh)';
+}
+
+document.getElementById('close_sale').addEventListener('click', closeSaleWindow);
+
+function saleSaveError(error) {
+  console.error('Error guardando rebajas:', error);
+  return isMissingTableError(error) ? SALE_TABLE_MISSING : 'No se pudieron guardar las rebajas: ' + (error.message || 'inténtalo de nuevo');
+}
+
+sale_form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  sale_error.textContent = '';
+
+  const title = sale_title.value.trim();
+  const percent = saleFormPercent();
+  const end = saleFormEnd();
+  if (!title) { sale_error.textContent = 'Escribe un título para las rebajas.'; return; }
+  if (!percent) { sale_error.textContent = 'El descuento tiene que ser un número entero entre 1 y 99.'; return; }
+  if (!end) { sale_error.textContent = 'Elige el día y la hora en que terminan.'; return; }
+  if (end <= new Date()) { sale_error.textContent = 'La fecha de fin ya ha pasado. Elige una posterior.'; return; }
+
+  const row = { title, percent, theme: selectedSaleTheme(), ends_at: end.toISOString() };
+  const originalText = save_sale.textContent;
+  save_sale.disabled = end_sale.disabled = true;
+  save_sale.textContent = 'Guardando...';
+
+  const query = editingSaleId === null
+    ? db.from('sales').insert(row)
+    : db.from('sales').update(row).eq('id', editingSaleId);
+  const { data, error } = await query.select().single();
+
+  save_sale.disabled = end_sale.disabled = false;
+  save_sale.textContent = originalText;
+
+  if (error) {
+    sale_error.textContent = saleSaveError(error);
+    return;
+  }
+  currentSale = data;
+  renderSaleCard();
+  closeSaleWindow();
+});
+
+end_sale.addEventListener('click', async () => {
+  if (!confirm('¿Terminar las rebajas ahora? La web volverá a mostrar los precios normales.')) return;
+  sale_error.textContent = '';
+  save_sale.disabled = end_sale.disabled = true;
+
+  // Se cierran todas las que sigan abiertas, por si se crearon desde dos dispositivos
+  const now = new Date().toISOString();
+  const { data, error } = await db.from('sales').update({ ends_at: now }).gt('ends_at', now).select();
+
+  save_sale.disabled = end_sale.disabled = false;
+
+  if (error || data.length === 0) {
+    sale_error.textContent = error ? saleSaveError(error) : 'No se pudieron terminar las rebajas. Comprueba que tu cuenta es de administrador.';
+    return;
+  }
+  currentSale = null;
+  renderSaleCard();
+  closeSaleWindow();
 });
 
 //---------------CHATS CON USUARIOS (SUPABASE)----------------//
